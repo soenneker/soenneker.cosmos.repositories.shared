@@ -46,7 +46,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Soenneker.Cosmos.Repository" Version="11.0.8595" />
+        <PackageReference Include="Soenneker.Cosmos.Repository" Version="11.0.8596" />
         <PackageReference Include="Soenneker.Documents.Typed" Version="11.0.190" />
     </ItemGroup>
 </Project>
