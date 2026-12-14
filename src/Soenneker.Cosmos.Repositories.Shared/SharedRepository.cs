@@ -11,6 +11,8 @@ using Soenneker.Utils.Method;
 using Soenneker.Utils.UserContext.Abstract;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Soenneker.Documents.Typed;
@@ -22,6 +24,10 @@ namespace Soenneker.Cosmos.Repositories.Shared;
 
 public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>, ISharedRepository<TDocument> where TDocument : TypedDocument
 {
+    private Expression<Func<TDocument, bool>>? _entityFilter;
+    private Expression<Func<TDocument, bool>> EntityFilter => _entityFilter ??= c => c.EntityType == EntityType;
+    private static readonly Expression<Func<TDocument, DateTimeOffset>> _createdAt = c => c.CreatedAt;
+
     protected abstract string EntityType { get; }
 
     protected SharedRepository(ICosmosContainerUtil cosmosContainerUtil, IConfiguration config, ILogger<SharedRepository<TDocument>> logger,
@@ -36,7 +42,7 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
         IQueryable<TDocument> query = await BuildQueryable(readOptions: readOptions, cancellationToken: cancellationToken)
             .NoSync();
 
-        query = query.Where(c => c.EntityType == EntityType);
+        query = query.Where(EntityFilter);
 
         return await GetItems(query, delayMs, cancellationToken: cancellationToken)
             .NoSync();
@@ -47,7 +53,7 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
         IQueryable<TDocument> query = await BuildQueryable(readOptions: readOptions, cancellationToken: cancellationToken)
             .NoSync();
 
-        query = query.Where(c => c.EntityType == EntityType);
+        query = query.Where(EntityFilter);
 
         return await Exists(query, cancellationToken: cancellationToken)
             .NoSync();
@@ -64,7 +70,7 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
         IQueryable<TDocument> query = await BuildQueryable(readOptions: readOptions, cancellationToken: cancellationToken)
             .NoSync();
 
-        query = query.Where(c => c.EntityType == EntityType);
+        query = query.Where(EntityFilter);
 
         return await Count(query, cancellationToken: cancellationToken)
             .NoSync();
@@ -75,7 +81,7 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
     {
         IQueryable<TDocument> query = await BuildQueryable(readOptions: readOptions, cancellationToken: cancellationToken);
 
-        query = query.Where(c => c.EntityType == EntityType);
+        query = query.Where(EntityFilter);
 
         return await GetIds(query, delayMs, cancellationToken)
             .NoSync();
@@ -107,8 +113,8 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
 
         IQueryable<TDocument> query = await BuildPagedQueryable(pageSize, cancellationToken: cancellationToken)
             .NoSync();
-        query = query.Where(c => c.EntityType == EntityType);
-        query = query.OrderBy(c => c.CreatedAt);
+        query = query.Where(EntityFilter);
+        query = query.OrderBy(_createdAt);
 
         var newQuery = query.Select(c => new { c.DocumentId, c.PartitionKey });
 
@@ -139,8 +145,8 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
 
         Microsoft.Azure.Cosmos.Container container = await Container(cancellationToken).NoSync();
         IQueryable<TDocument> query = await BuildPagedQueryable(pageSize, cancellationToken: cancellationToken).NoSync();
-        query = query.Where(c => c.EntityType == EntityType)
-                     .OrderBy(static c => c.CreatedAt);
+        query = query.Where(EntityFilter)
+                     .OrderBy(_createdAt);
         IQueryable<IdPartitionPair> projected = query.Select(static c => new IdPartitionPair
         {
             Id = c.DocumentId!,
