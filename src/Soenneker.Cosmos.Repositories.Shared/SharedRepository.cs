@@ -13,6 +13,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System;
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Soenneker.Documents.Typed;
@@ -30,9 +32,18 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
 
     protected abstract string EntityType { get; }
 
+    [RequiresUnreferencedCode("Reflection serialization requires preserved document members. Supply a generated JsonSerializerContext instead.")]
+    [RequiresDynamicCode("Reflection serialization can require runtime code generation. Supply a generated JsonSerializerContext instead.")]
     protected SharedRepository(ICosmosContainerUtil cosmosContainerUtil, IConfiguration config, ILogger<SharedRepository<TDocument>> logger,
         IUserContext userContext, IBackgroundQueue backgroundQueue, IMemoryStreamUtil memoryStreamUtil) : base(cosmosContainerUtil, config, logger, userContext,
         backgroundQueue, memoryStreamUtil)
+    {
+    }
+
+    protected SharedRepository(ICosmosContainerUtil cosmosContainerUtil, IConfiguration config, ILogger<SharedRepository<TDocument>> logger,
+        IUserContext userContext, IBackgroundQueue backgroundQueue, IMemoryStreamUtil memoryStreamUtil,
+        JsonSerializerContext jsonContext)
+        : base(cosmosContainerUtil, config, logger, userContext, backgroundQueue, memoryStreamUtil, jsonContext)
     {
     }
 
