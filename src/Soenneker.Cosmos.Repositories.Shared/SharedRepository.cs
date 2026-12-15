@@ -30,8 +30,6 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
 
     protected abstract string EntityType { get; }
 
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("The default Cosmos serializer relies on reflection. Supply generated serialization metadata for trimming or Native AOT.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("The default Cosmos serializer relies on reflection. Supply generated serialization metadata for trimming or Native AOT.")]
     protected SharedRepository(ICosmosContainerUtil cosmosContainerUtil, IConfiguration config, ILogger<SharedRepository<TDocument>> logger,
         IUserContext userContext, IBackgroundQueue backgroundQueue, IMemoryStreamUtil memoryStreamUtil) : base(cosmosContainerUtil, config, logger, userContext,
         backgroundQueue, memoryStreamUtil)
