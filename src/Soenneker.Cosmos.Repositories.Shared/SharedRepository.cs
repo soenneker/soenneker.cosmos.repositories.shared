@@ -30,6 +30,12 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
     private Expression<Func<TDocument, bool>> EntityFilter => _entityFilter ??= c => c.EntityType == EntityType;
     private static readonly Expression<Func<TDocument, DateTimeOffset>> _createdAt = c => c.CreatedAt;
 
+    private static readonly Expression<Func<TDocument, IdPartitionPair>> _idAndPartition = static c => new IdPartitionPair
+    {
+        Id = c.DocumentId!,
+        PartitionKey = c.PartitionKey!
+    };
+
     protected abstract string EntityType { get; }
 
     [RequiresUnreferencedCode("Reflection serialization requires preserved document members. Supply a generated JsonSerializerContext instead.")]
@@ -102,8 +108,9 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
         CosmosWriteOptions? writeOptions = null, CancellationToken cancellationToken = default)
     {
         EnsureUnconditionalDeleteAllowed(writeOptions);
-        Logger.LogWarning("-- COSMOS: {method} (General.{type}Document) w/ {delayMs}ms delay between docs", MethodUtil.Get(), EntityType,
-            delayMs.GetValueOrDefault());
+        if (Logger.IsEnabled(LogLevel.Warning))
+            Logger.LogWarning("-- COSMOS: {method} (General.{type}Document) w/ {delayMs}ms delay between docs", MethodUtil.Get(), EntityType,
+                delayMs.GetValueOrDefault());
 
         List<IdPartitionPair> ids = await GetAllIds(delayMs, cancellationToken: cancellationToken)
             .NoSync();
@@ -119,8 +126,9 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
         CosmosWriteOptions? writeOptions = null, CancellationToken cancellationToken = default)
     {
         EnsureUnconditionalDeleteAllowed(writeOptions);
-        Logger.LogWarning("-- COSMOS: {method} (General.{type}) w/ {delayMs}ms delay between docs", MethodUtil.Get(), typeof(TDocument).Name,
-            delayMs.GetValueOrDefault());
+        if (Logger.IsEnabled(LogLevel.Warning))
+            Logger.LogWarning("-- COSMOS: {method} (General.{type}) w/ {delayMs}ms delay between docs", MethodUtil.Get(), typeof(TDocument).Name,
+                delayMs.GetValueOrDefault());
 
         IQueryable<TDocument> query = await BuildPagedQueryable(pageSize, cancellationToken: cancellationToken)
             .NoSync();
@@ -158,11 +166,7 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
         IQueryable<TDocument> query = await BuildPagedQueryable(pageSize, cancellationToken: cancellationToken).NoSync();
         query = query.Where(EntityFilter)
                      .OrderBy(_createdAt);
-        IQueryable<IdPartitionPair> projected = query.Select(static c => new IdPartitionPair
-        {
-            Id = c.DocumentId!,
-            PartitionKey = c.PartitionKey!
-        });
+        IQueryable<IdPartitionPair> projected = query.Select(_idAndPartition);
 
         var executor = new ConcurrentProcessingExecutor(maxConcurrency, Logger);
 
