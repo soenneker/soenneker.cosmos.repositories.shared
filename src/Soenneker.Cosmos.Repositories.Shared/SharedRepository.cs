@@ -26,6 +26,26 @@ namespace Soenneker.Cosmos.Repositories.Shared;
 
 public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>, ISharedRepository<TDocument> where TDocument : TypedDocument
 {
+    private static readonly Action<ILogger, string?, string, double, Exception?> _logDeleteDocuments =
+        LoggerMessage.Define<string?, string, double>(LogLevel.Warning, default,
+            "-- COSMOS: {method} (General.{type}Document) w/ {delayMs}ms delay between docs");
+
+    private static readonly Action<ILogger, string?, string, Exception?> _logFinishedDocuments =
+        LoggerMessage.Define<string?, string>(LogLevel.Debug, default,
+            "-- COSMOS: Finished {method} (General.{type}Document)");
+
+    private static readonly Action<ILogger, string?, string, double, Exception?> _logDeletePage =
+        LoggerMessage.Define<string?, string, double>(LogLevel.Warning, default,
+            "-- COSMOS: {method} (General.{type}) w/ {delayMs}ms delay between docs");
+
+    private static readonly Action<ILogger, int, Exception?> _logRows =
+        LoggerMessage.Define<int>(LogLevel.Debug, default,
+            "Number of rows to be deleted in page: {rows}");
+
+    private static readonly Action<ILogger, string?, string, Exception?> _logFinishedPage =
+        LoggerMessage.Define<string?, string>(LogLevel.Debug, default,
+            "-- COSMOS: Finished {method} (General.{type})");
+
     private Expression<Func<TDocument, bool>>? _entityFilter;
     private Expression<Func<TDocument, bool>> EntityFilter => _entityFilter ??= c => c.EntityType == EntityType;
     private static readonly Expression<Func<TDocument, DateTimeOffset>> _createdAt = c => c.CreatedAt;
@@ -109,8 +129,8 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
     {
         EnsureUnconditionalDeleteAllowed(writeOptions);
         if (Logger.IsEnabled(LogLevel.Warning))
-            Logger.LogWarning("-- COSMOS: {method} (General.{type}Document) w/ {delayMs}ms delay between docs", MethodUtil.Get(), EntityType,
-                delayMs.GetValueOrDefault());
+            _logDeleteDocuments(Logger, MethodUtil.Get(), EntityType,
+                delayMs.GetValueOrDefault(), null);
 
         List<IdPartitionPair> ids = await GetAllIds(delayMs, cancellationToken: cancellationToken)
             .NoSync();
@@ -119,7 +139,7 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
             .NoSync();
 
         if (Logger.IsEnabled(LogLevel.Debug))
-            Logger.LogDebug("-- COSMOS: Finished {method} (General.{type}Document)", MethodUtil.Get(), EntityType);
+            _logFinishedDocuments(Logger, MethodUtil.Get(), EntityType, null);
     }
 
     public override async ValueTask DeleteAllPaged(int pageSize = DataConstants.DefaultCosmosPageSize, double? delayMs = null, bool useQueue = false,
@@ -127,8 +147,8 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
     {
         EnsureUnconditionalDeleteAllowed(writeOptions);
         if (Logger.IsEnabled(LogLevel.Warning))
-            Logger.LogWarning("-- COSMOS: {method} (General.{type}) w/ {delayMs}ms delay between docs", MethodUtil.Get(), typeof(TDocument).Name,
-                delayMs.GetValueOrDefault());
+            _logDeletePage(Logger, MethodUtil.Get(), typeof(TDocument).Name,
+                delayMs.GetValueOrDefault(), null);
 
         IQueryable<TDocument> query = await BuildPagedQueryable(pageSize, cancellationToken: cancellationToken)
             .NoSync();
@@ -140,7 +160,7 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
         await ExecuteOnGetItemsPaged(newQuery, async results =>
             {
                 if (Logger.IsEnabled(LogLevel.Debug))
-                    Logger.LogDebug("Number of rows to be deleted in page: {rows}", results.Count);
+                    _logRows(Logger, results.Count, null);
 
                 foreach (var result in results)
                 {
@@ -153,7 +173,7 @@ public abstract class SharedRepository<TDocument> : CosmosRepository<TDocument>,
             .NoSync();
 
         if (Logger.IsEnabled(LogLevel.Debug))
-            Logger.LogDebug("-- COSMOS: Finished {method} (General.{type})", MethodUtil.Get(), typeof(TDocument).Name);
+            _logFinishedPage(Logger, MethodUtil.Get(), typeof(TDocument).Name, null);
     }
 
     public override async ValueTask DeleteAllPagedParallel(int maxConcurrency, int pageSize = DataConstants.DefaultCosmosPageSize,
